@@ -24,14 +24,10 @@ DB_PASSWORD=postgres
 DB_NAME=tenisdb
 
 ## Levantar el entorno
-Clona o descarga este repositorio.
-https://github.com/Arthur-020/proyectom4.git
-git@github.com:Arthur-020/proyectom4.git
+
 
 Asegúrate que el archivo .env esté configurado
-y tambien instalar npm install:
 
--PS D:\proyectom4\backend> npm install
 
 ## Construye y levanta los contenedores con:
 -docker-compose up --build
