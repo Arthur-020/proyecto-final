@@ -2,182 +2,46 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <title>Registrar Tenis</title>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-
-  <style>
-    body {
-      font-family: 'Montserrat', sans-serif;
-      background: url('https://images.unsplash.com/photo-1600180758890-502d2b4e8b98?auto=format&fit=crop&w=1600&q=80') no-repeat center center fixed;
-      background-size: cover;
-      color: #fff;
-      backdrop-filter: blur(5px);
-      margin: 0;
-      padding: 0;
-    }
-
-    h1#main-title {
-      text-align: center;
-      font-size: 36px;
-      margin-top: 30px;
-      color: #00ffcc;
-      text-shadow: 2px 2px 5px #000;
-    }
-    h2{
-       
-      color: #00ffcc;
-      text-decoration: none;
-      font-weight: bold;
-    
-    }
-
-    .ubicacion {
-      text-align: center;
-      font-size: 16px;
-      font-style: italic;
-      color: #eee;
-      margin-bottom: 10px;
-    }
-
-    .container {
-      max-width: 700px;
-      margin: 30px auto;
-      padding: 30px;
-      background-color: rgba(0, 0, 0, 0.7);
-      border-radius: 10px;
-    }
-
-    label {
-      display: block;
-      margin: 10px 0 5px;
-      font-weight: bold;
-    }
-
-    input, textarea {
-      width: 100%;
-      padding: 10px;
-      border-radius: 5px;
-      border: none;
-      margin-bottom: 10px;
-    }
-
-    button {
-      background-color: #00ffcc;
-      color: #000;
-      font-weight: bold;
-      padding: 10px;
-      border: none;
-      width: 100%;
-      border-radius: 5px;
-      cursor: pointer;
-    }
-
-    button:hover {
-      background-color: #00ccaa;
-    }
-
-    #preview {
-      max-width: 100%;
-      max-height: 200px;
-      margin-top: 10px;
-      border-radius: 5px;
-      display: none;
-    }
-
-    a {
-      display: block;
-      text-align: center;
-      margin-top: 15px;
-      color: #fff;
-      text-decoration: underline;
-    }
-
-    .carousel-item img {
-      max-height: 250px;
-      object-fit: cover;
-      border-radius: 10px;
-    }
-
-    .carousel {
-      margin-bottom: 20px;
-    }
-  </style>
+  <title>Registrar Componente</title>
 </head>
 <body>
+  <h1>Registrar nuevo componente electrónico</h1>
+<form action="/agregar" method="POST" enctype="multipart/form-data">
+  <label for="nombre">Nombre:</label>
+  <input type="text" name="nombre" required><br>
 
-  <h1 id="main-title">TENIS NO RETAIL POTOSÍ</h1>
-  <p class="ubicacion">Potosí - Bolivia</p>
+  <label for="tipo">Categoría:</label>
+  <select name="tipo" id="tipo">
+    <% categorias.forEach(categoria => { %>
+      <option value="<%= categoria.id %>"><%= categoria.nombre %></option>
+    <% }) %>
+  </select><br>
 
-  <div class="container">
-    
-    <div id="carouselTenis" class="carousel slide" data-bs-ride="carousel">
-      <div class="carousel-inner">
-        <div class="carousel-item active">
-          <img src="/servidor/img/2.jpg" class="d-block w-100 img-fluid" alt="Tenis 1">
-        </div>
-        <div class="carousel-item">
-          <img src="/servidor/img/1.png" class="d-block w-100 img-fluid" alt="Tenis 2">
-        </div>
-        <div class="carousel-item">
-          <img src="/servidor/img/3.jpg" class="d-block w-100 img-fluid" alt="Tenis 3">
-        </div>
-      </div>
-    </div>
+  <label for="cantidad">Cantidad:</label>
+  <input type="number" name="cantidad" required><br> 
 
-    <h2>Registrar nuevo par de tenis</h2>
+  <label for="ubicacion">Ubicación:</label>
+  <select name="ubicacion" id="ubicacion">
+    <% ubicaciones.forEach(ubicacion => { %>
+      <option value="<%= ubicacion.id %>"><%= ubicacion.nombre %></option>
+    <% }) %>
+  </select><br>
 
-    <form action="/registro" method="POST" enctype="multipart/form-data">
-      <label>Marca:</label>
-      <input type="text" name="marca" required>
+  <label for="estado">Estado:</label>
+  <input type="text" name="estado"><br>
 
-      <label>Modelo:</label>
-      <input type="text" name="modelo" required>
+  <label for="descripcion">Descripción:</label>
+  <textarea name="descripcion"></textarea><br>
 
-      <label>Talla:</label>
-      <input type="number" name="talla" step="0.5" required>
+  <label for="imagen">Imagen:</label>
+  <input type="file" name="imagen"><br>
 
-      <label>Estado:</label>
-      <input type="text" name="estado" required>
+  <button type="submit">Guardar</button>
+</form>
 
-      <label>Precio:</label>
-      <input type="number" name="precio" step="0.01" required>
-
-      <label>Descripción:</label>
-      <textarea name="descripcion"></textarea>
-
-      <label>Subir imagen:</label>
-      <input type="file" name="imagen" id="imagen" accept="image/*">
-
-      <img id="preview" src="" alt="Vista previa de imagen"><br>
-
-      <button type="submit">Registrar</button>
-      <a href="/">Ir al Inventario</a>
-    </form>
-  </div>
-
-  <script>
-    const input = document.getElementById('imagen');
-    const preview = document.getElementById('preview');
-
-    input.addEventListener('change', function () {
-      const file = this.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = function (e) {
-          preview.src = e.target.result;
-          preview.style.display = 'block';
-        };
-        reader.readAsDataURL(file);
-      } else {
-        preview.style.display = 'none';
-      }
-    });
-  </script>
+  <a href="/inventario">⬅ Volver al inventario</a>
 </body>
 </html>
-
 
 
 

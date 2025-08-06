@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Categorías y Ubicaciones</title>
+  <link rel="stylesheet" href="/estilos/categorias_ubicaciones.css" />
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    h1 { margin-bottom: 15px; }
+    .container { display: flex; gap: 50px; }
+    section { flex: 1; }
+    ul { list-style: none; padding-left: 0; }
+    li { margin-bottom: 8px; }
+    form.inline { display: inline; }
+    button { margin-left: 10px; }
+  </style>
+</head>
+<body>
+  <h1>📁 Categorías y Ubicaciones</h1>
+  <a href="/">⬅ Volver al menú principal</a>
+
+  <div class="container">
+    <section>
+      <h2>Categorías</h2>
+      <form action="/categorias_ubicaciones/categorias" method="POST">
+        <input type="text" name="nombre" placeholder="Nueva categoría" required>
+        <button type="submit">Agregar</button>
+      </form>
+
+      <ul>
+        <% categorias.forEach(cat => { %>
+          <li>
+            <%= cat.nombre %>
+            <form action="/categorias_ubicaciones/categorias/eliminar/<%= cat.id %>" method="POST" class="inline">
+              <button type="submit" onclick="return confirm('¿Eliminar esta categoría?')">Eliminar</button>
+            </form>
+          </li>
+        <% }) %>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Ubicaciones</h2>
+      <form action="/categorias_ubicaciones/ubicaciones" method="POST">
+        <input type="text" name="nombre" placeholder="Nueva ubicación" required>
+        <button type="submit">Agregar</button>
+      </form>
+
+      <ul>
+        <% ubicaciones.forEach(ubi => { %>
+          <li>
+            <%= ubi.nombre %>
+            <form action="/categorias_ubicaciones/ubicaciones/eliminar/<%= ubi.id %>" method="POST" class="inline">
+              <button type="submit" onclick="return confirm('¿Eliminar esta ubicación?')">Eliminar</button>
+            </form>
+          </li>
+        <% }) %>
+      </ul>
+    </section>
+  </div>
+</body>
+</html>

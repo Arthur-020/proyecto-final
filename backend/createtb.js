@@ -6,30 +6,71 @@ const pool = new Pool({
   port: process.env.DB_PORT || 5432,
   user: process.env.DB_USER || 'postgres',
   password: process.env.DB_PASSWORD || 'postgres',
-  database: process.env.DB_NAME || 'tenisdb',
+  database: process.env.DB_NAME || 'inventario_ina',
 });
 
-const crearTabla = async () => {
+const crearTablas = async () => {
   try {
+    // Crear tabla categorias
     await pool.query(`
-      CREATE TABLE IF NOT EXISTS tenis (
+      CREATE TABLE IF NOT EXISTS categorias (
         id SERIAL PRIMARY KEY,
-        marca TEXT NOT NULL,
-        modelo TEXT NOT NULL,
-        talla TEXT,
-        estado TEXT,
-        precio NUMERIC,
-        descripcion TEXT,
-        imagen_url TEXT,
-        fecha_publicacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        nombre VARCHAR(100) NOT NULL
       );
     `);
-    console.log("Tabla 'tenis' creada correctamente.");
+
+    // Crear tabla ubicaciones
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS ubicaciones (
+        id SERIAL PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL
+      );
+    `);
+
+    // Crear tabla componentes
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS componentes (
+        id SERIAL PRIMARY KEY,
+        nombre VARCHAR(100) NOT NULL,
+        descripcion TEXT,
+        cantidad INTEGER DEFAULT 0,
+        tipo INTEGER REFERENCES categorias(id),
+        ubicacion INTEGER REFERENCES ubicaciones(id),
+        estado VARCHAR(50),
+        imagen VARCHAR(255),
+        fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // Crear tabla historial
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS historial (
+        id SERIAL PRIMARY KEY,
+        componente_id INTEGER REFERENCES componentes(id),
+        movimiento TEXT,
+        cantidad INTEGER,
+        persona TEXT,
+        observaciones TEXT,
+        fecha TIMESTAMP DEFAULT now()
+      );
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS usuarios (
+        id SERIAL PRIMARY KEY,
+        nombre TEXT NOT NULL,
+        usuario TEXT UNIQUE NOT NULL,
+        contrasena TEXT NOT NULL,
+        rol TEXT NOT NULL CHECK (rol IN ('docente', 'estudiante'))
+      );
+    `);
+
+    console.log("✅ Tablas creadas correctamente.");
   } catch (err) {
-    console.error("Error creando la tabla:", err);
+    console.error("❌ Error creando las tablas:", err);
   } finally {
     await pool.end();
   }
 };
 
-crearTabla();
+crearTablas();

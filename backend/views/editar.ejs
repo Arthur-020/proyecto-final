@@ -1,139 +1,50 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <title>Editar Tenis</title>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600&display=swap" rel="stylesheet" />
-  <style>
-    body {
-      font-family: 'Montserrat', sans-serif;
-      background: url('https://images.unsplash.com/photo-1600180758890-502d2b4e8b98?auto=format&fit=crop&w=1600&q=80') no-repeat center center fixed;
-      background-size: cover;
-      color: #fff;
-      backdrop-filter: blur(5px);
-      margin: 0;
-      padding: 0;
-    }
-    h1 {
-      text-align: center;
-      font-size: 36px;
-      margin-top: 30px;
-      color: #00ffcc;
-      text-shadow: 2px 2px 5px #000;
-    }
-    .container {
-      max-width: 600px;
-      margin: 40px auto;
-      padding: 30px;
-      background-color: rgba(0, 0, 0, 0.7);
-      border-radius: 10px;
-      box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
-    }
-    label {
-      display: block;
-      margin: 10px 0 5px;
-      font-weight: bold;
-    }
-    input, textarea {
-      width: 100%;
-      padding: 10px;
-      margin: 10px 0;
-      border-radius: 5px;
-      border: none;
-    }
-    button {
-      background-color: #00ffcc;
-      color: #000;
-      border: none;
-      padding: 10px 20px;
-      border-radius: 5px;
-      font-size: 16px;
-      cursor: pointer;
-      width: 100%;
-      margin-top: 10px;
-    }
-    button:hover {
-      background-color: #009966;
-      color: #fff;
-    }
-    img#preview, .actual {
-      max-width: 100%;
-      max-height: 200px;
-      border-radius: 5px;
-      margin-top: 10px;
-      object-fit: contain;
-    }
-    a {
-      display: block;
-      text-align: center;
-      margin-top: 15px;
-      color: #fff;
-      text-decoration: underline;
-    }
-  </style>
+  <meta charset="UTF-8">
+  <title>Editar componente</title>
 </head>
 <body>
-  <h1>Editar Tenis</h1>
-  <div class="container">
-    <form action="/editar/<%= tenis.id %>" method="POST" enctype="multipart/form-data">
-      <label>Marca:</label>
-      <input type="text" name="marca" value="<%= tenis.marca %>" required />
+  <h1>Editar componente: <%= componente.nombre %></h1>
 
-      <label>Modelo:</label>
-      <input type="text" name="modelo" value="<%= tenis.modelo %>" required />
+  <form action="/editar/<%= componente.id %>" method="POST" enctype="multipart/form-data">
+    <label>Nombre:</label>
+    <input type="text" name="nombre" value="<%= componente.nombre %>" required><br>
 
-      <label>Talla:</label>
-      <input type="number" name="talla" step="0.5" value="<%= tenis.talla %>" required />
+    <label>Tipo:</label>
+    <select name="tipo" required>
+      <% categorias.forEach(categoria => { %>
+        <option value="<%= categoria.id %>" <%= categoria.id === componente.tipo ? 'selected' : '' %>>
+          <%= categoria.nombre %>
+        </option>
+      <% }) %>
+    </select><br>
 
-      <label>Estado:</label>
-      <input type="text" name="estado" value="<%= tenis.estado %>" required />
+    <label>Cantidad:</label>
+    <input type="number" name="cantidad" value="<%= componente.cantidad %>" required><br>
 
-      <label>Precio:</label>
-      <input type="number" name="precio" step="0.01" value="<%= tenis.precio %>" required />
+    <label>Ubicación:</label>
+    <select name="ubicacion" required>
+      <% ubicaciones.forEach(ubicacion => { %>
+        <option value="<%= ubicacion.id %>" <%= ubicacion.id === componente.ubicacion ? 'selected' : '' %>>
+          <%= ubicacion.nombre %>
+        </option>
+      <% }) %>
+    </select><br>
 
-      <label>Descripción:</label>
-      <textarea name="descripcion" required><%= tenis.descripcion %></textarea>
+    <label>Estado:</label>
+    <input type="text" name="estado" value="<%= componente.estado %>" required><br>
 
-      <p>Imagen actual:</p>
-      <% if (tenis.imagen_url) { %>
-        <img src="<%= tenis.imagen_url %>" alt="Imagen actual" class="actual" />
-      <% } else { %>
-        <p>No hay imagen disponible</p>
-      <% } %>
+    <label>Descripción:</label>
+    <textarea name="descripcion" required><%= componente.descripcion %></textarea><br>
 
-      <label>Subir nueva imagen:</label>
-      <input type="file" name="imagen" accept="image/*" />
+    <label>Imagen nueva (opcional):</label>
+    <input type="file" name="imagen"><br>
 
-      
-      <input type="hidden" name="imagen_url" value="<%= tenis.imagen_url %>" />
+    <button type="submit">Actualizar</button>
+  </form>
 
-      <div>
-        <p><strong>Vista previa de imagen:</strong></p>
-        <img id="preview" src="" alt="Vista previa de imagen" style="display: none;" />
-      </div>
-
-      <button type="submit">Guardar cambios</button>
-      <a href="/">Volver al inventario</a>
-    </form>
-  </div>
-
-  <script>
-    const input = document.querySelector('input[type="file"]');
-    const preview = document.getElementById('preview');
-
-    input.addEventListener('change', function () {
-      const file = this.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = function (e) {
-          preview.src = e.target.result;
-          preview.style.display = 'block';
-        };
-        reader.readAsDataURL(file);
-      } else {
-        preview.style.display = 'none';
-      }
-    });
-  </script>
+  <br>
+  <a href="/inventario">⬅ Volver al inventario</a>
 </body>
 </html>
