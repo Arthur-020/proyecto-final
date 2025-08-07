@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const session = require('express-session');
 const { Pool } = require('pg');
 require('dotenv').config();
 
@@ -21,6 +22,13 @@ app.set('view engine', 'ejs');
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'servidor')));
 
+// Configurar sesiones
+app.use(session({
+  secret: 'clave_super_secreta', // cambia esto en producción
+  resave: false,
+  saveUninitialized: false,
+}));
+
 // Multer: configuración para subir imágenes
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, 'servidor/imagenes'),
@@ -28,14 +36,82 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage });
 
-// ======= RUTAS =======
+// Middleware para verificar si está autenticado
+function checkAuth(req, res, next) {
+  if (req.session && req.session.user) {
+    next();
+  } else {
+    res.redirect('/login');
+  }
+}
 
-// Menú principal
-app.get('/', (req, res) => {
-  res.render('menu');
+// Middleware para control de rol
+function checkRole(role) {
+  return (req, res, next) => {
+    if (req.session.user && req.session.user.rol === role) {
+      next();
+    } else {
+      res.status(403).send('Acceso denegado');
+    }
+  };
+}
+
+// Ruta Login (GET)
+app.get('/login', (req, res) => {
+  res.render('login', { error: null });
 });
 
-// Inventario: mostrar todos los componentes
+// Ruta Login (POST)
+app.post('/login', async (req, res) => {
+  const { usuario, contrasena } = req.body;
+
+  try {
+    const result = await pool.query(
+      'SELECT * FROM usuarios WHERE usuario = $1 AND contrasena = $2',
+      [usuario, contrasena]
+    );
+
+    if (result.rows.length > 0) {
+      // Guardar usuario en sesión
+      req.session.user = {
+        id: result.rows[0].id,
+        nombre: result.rows[0].nombre,
+        usuario: result.rows[0].usuario,
+        rol: result.rows[0].rol
+      };
+      res.redirect('/');
+    } else {
+      res.render('login', { error: 'Usuario o contraseña incorrectos' });
+    }
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Error en el servidor');
+  }
+});
+
+// Ruta Logout
+app.get('/logout', (req, res) => {
+  req.session.destroy(() => {
+    res.redirect('/login');
+  });
+});
+
+// Ahora, proteger rutas para que requieran login
+app.use((req, res, next) => {
+  if (req.path === '/login' || req.path === '/logout') {
+    return next();
+  }
+  checkAuth(req, res, next);
+});
+
+// Menú principal (protección aplicada)
+app.get('/', (req, res) => {
+  res.render('menu', { user: req.session.user });
+});
+
+// -- Rutas protegidas con control de roles --
+
+// Inventario: estudiantes solo pueden ver, docentes pueden CRUD
 app.get('/inventario', async (req, res) => {
   try {
     const result = await pool.query(`
@@ -47,27 +123,25 @@ app.get('/inventario', async (req, res) => {
       LEFT JOIN ubicaciones ubi ON c.ubicacion = ubi.id
       ORDER BY c.id;
     `);
-    res.render('inventario', { componentes: result.rows });
+    res.render('inventario', { componentes: result.rows, user: req.session.user });
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al cargar inventario');
   }
 });
 
-// Formulario registro (GET)
-app.get('/registro', async (req, res) => {
+// Registrar nuevo componente (solo docentes)
+app.get('/registro', checkRole('docente'), async (req, res) => {
   try {
     const categorias = await pool.query('SELECT * FROM categorias ORDER BY nombre');
     const ubicaciones = await pool.query('SELECT * FROM ubicaciones ORDER BY nombre');
-    res.render('registro', { categorias: categorias.rows, ubicaciones: ubicaciones.rows });
+    res.render('registro', { categorias: categorias.rows, ubicaciones: ubicaciones.rows, user: req.session.user });
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al cargar formulario de registro');
   }
 });
-
-// Registro componente (POST)
-app.post('/agregar', upload.single('imagen'), async (req, res) => {
+app.post('/agregar', checkRole('docente'), upload.single('imagen'), async (req, res) => {
   const { nombre, descripcion, cantidad, tipo, ubicacion, estado } = req.body;
   const imagen = req.file ? req.file.filename : null;
 
@@ -84,8 +158,8 @@ app.post('/agregar', upload.single('imagen'), async (req, res) => {
   }
 });
 
-// Editar componente (GET)
-app.get('/editar/:id', async (req, res) => {
+// Editar componente (solo docentes)
+app.get('/editar/:id', checkRole('docente'), async (req, res) => {
   try {
     const id = req.params.id;
     const compRes = await pool.query('SELECT * FROM componentes WHERE id = $1', [id]);
@@ -97,16 +171,15 @@ app.get('/editar/:id', async (req, res) => {
     res.render('editar', { 
       componente: compRes.rows[0], 
       categorias: categorias.rows, 
-      ubicaciones: ubicaciones.rows 
+      ubicaciones: ubicaciones.rows,
+      user: req.session.user
     });
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al cargar componente');
   }
 });
-
-// Editar componente (POST)
-app.post('/editar/:id', upload.single('imagen'), async (req, res) => {
+app.post('/editar/:id', checkRole('docente'), upload.single('imagen'), async (req, res) => {
   const id = req.params.id;
   const { nombre, descripcion, cantidad, tipo, ubicacion, estado } = req.body;
 
@@ -129,8 +202,8 @@ app.post('/editar/:id', upload.single('imagen'), async (req, res) => {
   }
 });
 
-// Eliminar componente
-app.get('/eliminar/:id', async (req, res) => {
+// Eliminar componente (solo docentes)
+app.get('/eliminar/:id', checkRole('docente'), async (req, res) => {
   try {
     const id = req.params.id;
     await pool.query('DELETE FROM componentes WHERE id = $1', [id]);
@@ -141,20 +214,18 @@ app.get('/eliminar/:id', async (req, res) => {
   }
 });
 
-// Ruta unificada para mostrar categorías y ubicaciones
+// Categorías y ubicaciones (solo docentes pueden modificar)
 app.get('/categorias_ubicaciones', async (req, res) => {
   try {
     const categorias = await pool.query('SELECT * FROM categorias ORDER BY nombre');
     const ubicaciones = await pool.query('SELECT * FROM ubicaciones ORDER BY nombre');
-    res.render('categorias_ubicaciones', { categorias: categorias.rows, ubicaciones: ubicaciones.rows });
+    res.render('categorias_ubicaciones', { categorias: categorias.rows, ubicaciones: ubicaciones.rows, user: req.session.user });
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al cargar categorías y ubicaciones');
   }
 });
-
-// Agregar categoría
-app.post('/categorias_ubicaciones/categorias', async (req, res) => {
+app.post('/categorias_ubicaciones/categorias', checkRole('docente'), async (req, res) => {
   try {
     const { nombre } = req.body;
     await pool.query('INSERT INTO categorias (nombre) VALUES ($1)', [nombre]);
@@ -164,9 +235,7 @@ app.post('/categorias_ubicaciones/categorias', async (req, res) => {
     res.status(500).send('Error al crear categoría');
   }
 });
-
-// Agregar ubicación
-app.post('/categorias_ubicaciones/ubicaciones', async (req, res) => {
+app.post('/categorias_ubicaciones/ubicaciones', checkRole('docente'), async (req, res) => {
   try {
     const { nombre } = req.body;
     await pool.query('INSERT INTO ubicaciones (nombre) VALUES ($1)', [nombre]);
@@ -176,9 +245,7 @@ app.post('/categorias_ubicaciones/ubicaciones', async (req, res) => {
     res.status(500).send('Error al crear ubicación');
   }
 });
-
-// Eliminar categoría
-app.post('/categorias_ubicaciones/categorias/eliminar/:id', async (req, res) => {
+app.post('/categorias_ubicaciones/categorias/eliminar/:id', checkRole('docente'), async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM categorias WHERE id = $1', [id]);
@@ -188,9 +255,7 @@ app.post('/categorias_ubicaciones/categorias/eliminar/:id', async (req, res) => 
     res.status(500).send('Error al eliminar categoría');
   }
 });
-
-// Eliminar ubicación
-app.post('/categorias_ubicaciones/ubicaciones/eliminar/:id', async (req, res) => {
+app.post('/categorias_ubicaciones/ubicaciones/eliminar/:id', checkRole('docente'), async (req, res) => {
   try {
     const { id } = req.params;
     await pool.query('DELETE FROM ubicaciones WHERE id = $1', [id]);
@@ -201,24 +266,29 @@ app.post('/categorias_ubicaciones/ubicaciones/eliminar/:id', async (req, res) =>
   }
 });
 
-
-// Historial movimientos: listado y registro
+// Historial (docente puede agregar, estudiante solo ver)
 app.get('/historial', async (req, res) => {
   try {
-    const result = await pool.query(`
+    const movimientosRes = await pool.query(`
       SELECT h.*, c.nombre AS componente_nombre 
       FROM historial h 
       JOIN componentes c ON h.componente_id = c.id
       ORDER BY h.fecha DESC
     `);
-    res.render('historial', { movimientos: result.rows });
+
+    const componentesRes = await pool.query('SELECT id, nombre FROM componentes ORDER BY nombre');
+
+    res.render('historial', {
+      movimientos: movimientosRes.rows,
+      componentes: componentesRes.rows,
+      user: req.session.user
+    });
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al cargar historial');
   }
 });
-
-app.post('/historial', async (req, res) => {
+app.post('/historial', checkRole('docente'), async (req, res) => {
   try {
     let { componente_id, movimiento, cantidad, persona, observaciones } = req.body;
     cantidad = parseInt(cantidad);

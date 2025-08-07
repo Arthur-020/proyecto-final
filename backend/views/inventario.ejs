@@ -7,7 +7,9 @@
 </head>
 <body>
   <h1>📦 Inventario de Componentes Electrónicos</h1>
+  <% if (user && user.rol === 'docente') { %>
   <a href="/registro">Agregar nuevo componente</a>
+  <% } %>
   <table border="1">
     <thead>
       <tr>
