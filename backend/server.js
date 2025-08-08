@@ -1,4 +1,3 @@
-
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -57,6 +56,8 @@ function checkRole(role) {
   };
 }
 
+// =================== LOGIN Y LOGOUT ===================
+
 // Ruta Login (GET)
 app.get('/login', (req, res) => {
   res.render('login', { error: null });
@@ -65,15 +66,12 @@ app.get('/login', (req, res) => {
 // Ruta Login (POST)
 app.post('/login', async (req, res) => {
   const { usuario, contrasena } = req.body;
-
   try {
     const result = await pool.query(
       'SELECT * FROM usuarios WHERE usuario = $1 AND contrasena = $2',
       [usuario, contrasena]
     );
-
     if (result.rows.length > 0) {
-      // Guardar usuario en sesión
       req.session.user = {
         id: result.rows[0].id,
         nombre: result.rows[0].nombre,
@@ -92,31 +90,60 @@ app.post('/login', async (req, res) => {
 
 // Ruta Logout
 app.get('/logout', (req, res) => {
-  req.session.destroy(() => {
-    res.redirect('/login');
-  });
+  req.session.destroy(() => res.redirect('/login'));
 });
 
-// Ahora, proteger rutas para que requieran login
+// Proteger todas las rutas excepto login/logout
 app.use((req, res, next) => {
-  if (req.path === '/login' || req.path === '/logout') {
-    return next();
-  }
+  if (req.path === '/login' || req.path === '/logout') return next();
   checkAuth(req, res, next);
 });
 
-// Menú principal (protección aplicada)
+// =================== MENÚ PRINCIPAL ===================
 app.get('/', (req, res) => {
   res.render('menu', { user: req.session.user });
 });
 
-// -- Rutas protegidas con control de roles --
+// =================== GESTIÓN DE USUARIOS (solo docente) ===================
+app.get('/usuarios', checkRole('docente'), async (req, res) => {
+  try {
+    const usuarios = await pool.query('SELECT id, nombre, usuario, rol FROM usuarios ORDER BY id');
+    res.render('usuarios', { usuarios: usuarios.rows, user: req.session.user, error: null });
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Error al cargar usuarios');
+  }
+});
 
-// Inventario: estudiantes solo pueden ver, docentes pueden CRUD
+app.post('/usuarios', checkRole('docente'), async (req, res) => {
+  const { nombre, usuario, contrasena, rol } = req.body;
+  try {
+    await pool.query(
+      'INSERT INTO usuarios (nombre, usuario, contrasena, rol) VALUES ($1, $2, $3, $4)',
+      [nombre, usuario, contrasena, rol]
+    );
+    res.redirect('/usuarios');
+  } catch (err) {
+    console.error(err);
+    const usuarios = await pool.query('SELECT id, nombre, usuario, rol FROM usuarios ORDER BY id');
+    res.render('usuarios', { usuarios: usuarios.rows, user: req.session.user, error: 'Error: el usuario ya existe' });
+  }
+});
+
+app.post('/usuarios/eliminar/:id', checkRole('docente'), async (req, res) => {
+  try {
+    await pool.query('DELETE FROM usuarios WHERE id = $1', [req.params.id]);
+    res.redirect('/usuarios');
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Error al eliminar usuario');
+  }
+});
+
+// =================== INVENTARIO ===================
 app.get('/inventario', async (req, res) => {
   try {
     const { busqueda, tipo } = req.query;
-
     let query = `
       SELECT c.id, c.nombre, c.descripcion, c.cantidad, c.estado, c.imagen,
              cat.nombre AS tipo_nombre,
@@ -128,22 +155,17 @@ app.get('/inventario', async (req, res) => {
     `;
     const valores = [];
     let index = 1;
-
     if (busqueda) {
       query += ` AND LOWER(c.nombre) LIKE LOWER($${index++})`;
       valores.push(`%${busqueda}%`);
     }
-
     if (tipo) {
       query += ` AND c.tipo = $${index++}`;
       valores.push(tipo);
     }
-
     query += ` ORDER BY c.id`;
-
     const result = await pool.query(query, valores);
     const categorias = await pool.query('SELECT * FROM categorias');
-
     res.render('inventario', {
       componentes: result.rows,
       categorias: categorias.rows,
@@ -157,9 +179,7 @@ app.get('/inventario', async (req, res) => {
   }
 });
 
-
-
-// Registrar nuevo componente (solo docentes)
+// =================== CRUD COMPONENTES (solo docente) ===================
 app.get('/registro', checkRole('docente'), async (req, res) => {
   try {
     const categorias = await pool.query('SELECT * FROM categorias ORDER BY nombre');
@@ -170,10 +190,10 @@ app.get('/registro', checkRole('docente'), async (req, res) => {
     res.status(500).send('Error al cargar formulario de registro');
   }
 });
+
 app.post('/agregar', checkRole('docente'), upload.single('imagen'), async (req, res) => {
   const { nombre, descripcion, cantidad, tipo, ubicacion, estado } = req.body;
   const imagen = req.file ? req.file.filename : null;
-
   try {
     await pool.query(
       `INSERT INTO componentes (nombre, descripcion, cantidad, tipo, ubicacion, estado, imagen)
@@ -187,16 +207,13 @@ app.post('/agregar', checkRole('docente'), upload.single('imagen'), async (req, 
   }
 });
 
-// Editar componente (solo docentes)
 app.get('/editar/:id', checkRole('docente'), async (req, res) => {
   try {
     const id = req.params.id;
     const compRes = await pool.query('SELECT * FROM componentes WHERE id = $1', [id]);
     const categorias = await pool.query('SELECT * FROM categorias ORDER BY nombre');
     const ubicaciones = await pool.query('SELECT * FROM ubicaciones ORDER BY nombre');
-
     if (compRes.rows.length === 0) return res.status(404).send('Componente no encontrado');
-
     res.render('editar', { 
       componente: compRes.rows[0], 
       categorias: categorias.rows, 
@@ -208,10 +225,10 @@ app.get('/editar/:id', checkRole('docente'), async (req, res) => {
     res.status(500).send('Error al cargar componente');
   }
 });
+
 app.post('/editar/:id', checkRole('docente'), upload.single('imagen'), async (req, res) => {
   const id = req.params.id;
   const { nombre, descripcion, cantidad, tipo, ubicacion, estado } = req.body;
-
   let query, params;
   if (req.file) {
     const imagen = req.file.filename;
@@ -221,7 +238,6 @@ app.post('/editar/:id', checkRole('docente'), upload.single('imagen'), async (re
     query = `UPDATE componentes SET nombre=$1, descripcion=$2, cantidad=$3, tipo=$4, ubicacion=$5, estado=$6 WHERE id=$7`;
     params = [nombre, descripcion, cantidad, tipo, ubicacion, estado, id];
   }
-
   try {
     await pool.query(query, params);
     res.redirect('/inventario');
@@ -231,7 +247,6 @@ app.post('/editar/:id', checkRole('docente'), upload.single('imagen'), async (re
   }
 });
 
-// Eliminar componente (solo docentes)
 app.get('/eliminar/:id', checkRole('docente'), async (req, res) => {
   try {
     const id = req.params.id;
@@ -243,21 +258,13 @@ app.get('/eliminar/:id', checkRole('docente'), async (req, res) => {
   }
 });
 
-// Categorías y ubicaciones (solo docentes pueden modificar)
-
-
-// Ruta para mostrar categorías, ubicaciones y lista de componentes filtrados
+// =================== CATEGORÍAS Y UBICACIONES ===================
 app.get('/categorias_ubicaciones', async (req, res) => {
   try {
-    // Leer filtros enviados por query params
     const categoria = req.query.categoria || '';
     const ubicacion = req.query.ubicacion || '';
-
-    // Traer categorías y ubicaciones para los selects
     const categoriasRes = await pool.query('SELECT * FROM categorias ORDER BY nombre');
     const ubicacionesRes = await pool.query('SELECT * FROM ubicaciones ORDER BY nombre');
-
-    // Construir consulta para traer componentes filtrados
     let query = `
       SELECT c.id, c.nombre, c.descripcion, c.cantidad,
              cat.nombre AS categoria_nombre,
@@ -267,10 +274,8 @@ app.get('/categorias_ubicaciones', async (req, res) => {
       LEFT JOIN ubicaciones ubi ON c.ubicacion = ubi.id
       WHERE 1=1
     `;
-
     const valores = [];
     let idx = 1;
-
     if (categoria) {
       query += ` AND c.tipo = $${idx++}`;
       valores.push(categoria);
@@ -279,11 +284,8 @@ app.get('/categorias_ubicaciones', async (req, res) => {
       query += ` AND c.ubicacion = $${idx++}`;
       valores.push(ubicacion);
     }
-
     query += ' ORDER BY c.nombre';
-
     const componentesRes = await pool.query(query, valores);
-
     res.render('categorias_ubicaciones', {
       categorias: categoriasRes.rows,
       ubicaciones: ubicacionesRes.rows,
@@ -298,8 +300,6 @@ app.get('/categorias_ubicaciones', async (req, res) => {
   }
 });
 
-//
-
 app.post('/categorias_ubicaciones/categorias', checkRole('docente'), async (req, res) => {
   try {
     const { nombre } = req.body;
@@ -310,6 +310,7 @@ app.post('/categorias_ubicaciones/categorias', checkRole('docente'), async (req,
     res.status(500).send('Error al crear categoría');
   }
 });
+
 app.post('/categorias_ubicaciones/ubicaciones', checkRole('docente'), async (req, res) => {
   try {
     const { nombre } = req.body;
@@ -320,6 +321,7 @@ app.post('/categorias_ubicaciones/ubicaciones', checkRole('docente'), async (req
     res.status(500).send('Error al crear ubicación');
   }
 });
+
 app.post('/categorias_ubicaciones/categorias/eliminar/:id', checkRole('docente'), async (req, res) => {
   try {
     const { id } = req.params;
@@ -330,6 +332,7 @@ app.post('/categorias_ubicaciones/categorias/eliminar/:id', checkRole('docente')
     res.status(500).send('Error al eliminar categoría');
   }
 });
+
 app.post('/categorias_ubicaciones/ubicaciones/eliminar/:id', checkRole('docente'), async (req, res) => {
   try {
     const { id } = req.params;
@@ -341,10 +344,7 @@ app.post('/categorias_ubicaciones/ubicaciones/eliminar/:id', checkRole('docente'
   }
 });
 
-//
-
-
-// Historial (docente puede agregar, estudiante solo ver)
+// =================== HISTORIAL ===================
 app.get('/historial', async (req, res) => {
   try {
     const movimientosRes = await pool.query(`
@@ -353,9 +353,7 @@ app.get('/historial', async (req, res) => {
       JOIN componentes c ON h.componente_id = c.id
       ORDER BY h.fecha DESC
     `);
-
     const componentesRes = await pool.query('SELECT id, nombre FROM componentes ORDER BY nombre');
-
     res.render('historial', {
       movimientos: movimientosRes.rows,
       componentes: componentesRes.rows,
@@ -367,11 +365,9 @@ app.get('/historial', async (req, res) => {
   }
 });
 
-// Búsqueda por persona
 app.get('/historial/buscar', async (req, res) => {
   try {
     const { persona } = req.query;
-
     const movimientosRes = await pool.query(`
       SELECT h.*, c.nombre AS componente_nombre 
       FROM historial h 
@@ -379,9 +375,7 @@ app.get('/historial/buscar', async (req, res) => {
       WHERE LOWER(h.persona) LIKE LOWER($1)
       ORDER BY h.fecha DESC
     `, [`%${persona}%`]);
-
     const componentesRes = await pool.query('SELECT id, nombre FROM componentes ORDER BY nombre');
-
     res.render('historial', {
       movimientos: movimientosRes.rows,
       componentes: componentesRes.rows,
@@ -393,33 +387,20 @@ app.get('/historial/buscar', async (req, res) => {
   }
 });
 
-
-
-
-
 app.post('/historial', checkRole('docente'), async (req, res) => {
   try {
     let { componente_id, movimiento, cantidad, persona, observaciones } = req.body;
     cantidad = parseInt(cantidad);
-
     await pool.query(
       `INSERT INTO historial (componente_id, movimiento, cantidad, persona, observaciones) 
        VALUES ($1, $2, $3, $4, $5)`,
       [componente_id, movimiento, cantidad, persona, observaciones]
     );
-
     if (movimiento === 'ingreso' || movimiento === 'devolución') {
-      await pool.query(
-        'UPDATE componentes SET cantidad = cantidad + $1 WHERE id = $2',
-        [cantidad, componente_id]
-      );
+      await pool.query('UPDATE componentes SET cantidad = cantidad + $1 WHERE id = $2', [cantidad, componente_id]);
     } else if (movimiento === 'salida' || movimiento === 'préstamo') {
-      await pool.query(
-        'UPDATE componentes SET cantidad = cantidad - $1 WHERE id = $2',
-        [cantidad, componente_id]
-      );
+      await pool.query('UPDATE componentes SET cantidad = cantidad - $1 WHERE id = $2', [cantidad, componente_id]);
     }
-
     res.redirect('/historial');
   } catch (err) {
     console.error(err);
@@ -427,7 +408,7 @@ app.post('/historial', checkRole('docente'), async (req, res) => {
   }
 });
 
-// Iniciar servidor
+// =================== INICIO SERVIDOR ===================
 app.listen(port, () => {
   console.log(`Servidor corriendo en http://localhost:${port}`);
 });

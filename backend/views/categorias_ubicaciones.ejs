@@ -24,11 +24,7 @@
       justify-content: space-between;
       align-items: center;
     }
-    a {
-      text-decoration: none;
-      color: blue;
-      cursor: pointer;
-    }
+   
     a.selected {
       font-weight: bold;
       color: green;
@@ -36,11 +32,7 @@
     button {
       cursor: pointer;
     }
-    table {
-      border-collapse: collapse;
-      width: 100%;
-      margin-top: 20px;
-    }
+
     th, td {
       border: 1px solid #999;
       padding: 6px;
@@ -110,7 +102,7 @@
     <% if (!componentes || componentes.length === 0) { %>
       <p>No hay componentes para esta selección.</p>
     <% } else { %>
-      <table>
+      <table border="1" cellpadding="5">
         <thead>
           <tr>
             <th>Nombre</th>
@@ -133,6 +125,6 @@
     <% } %>
   <% } %>
 
-  <p><a href="/">⬅ Volver al menú principal</a></p>
+  <a href="/">⬅ Volver al menú principal</a>
 </body>
 </html>
