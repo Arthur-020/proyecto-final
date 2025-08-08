@@ -10,6 +10,25 @@
   <% if (user && user.rol === 'docente') { %>
   <a href="/registro">Agregar nuevo componente</a>
   <% } %>
+
+<form action="/inventario" method="GET">
+  <input type="text" name="busqueda" placeholder="🔍 Buscar por nombre" value="<%= busqueda || '' %>">
+
+  <select name="tipo">
+    <option value="">-- Filtrar por tipo --</option>
+    <% categorias.forEach(cat => { %>
+      <option value="<%= cat.id %>" <%= tipo == cat.id ? 'selected' : '' %>><%= cat.nombre %></option>
+    <% }) %>
+  </select>
+
+  <button type="submit">Buscar</button>
+
+  <% if (busqueda || tipo) { %>
+    <a href="/inventario">Limpiar filtros</a>
+  <% } %>
+</form>
+
+
   <table border="1">
     <thead>
       <tr>
@@ -41,10 +60,12 @@
           Sin imagen
         <% } %>
       </td>
+      <% if (user && user.rol === 'docente') { %>
       <td>
         <a href="/editar/<%= componente.id %>">Editar</a>
         <a href="/eliminar/<%= componente.id %>" onclick="return confirm('¿Estás seguro de eliminar este componente?');">Eliminar</a>
       </td>
+      <% } %>
     </tr>
   <% }); %>
 </tbody>

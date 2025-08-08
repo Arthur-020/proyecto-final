@@ -1,3 +1,4 @@
+
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -114,21 +115,49 @@ app.get('/', (req, res) => {
 // Inventario: estudiantes solo pueden ver, docentes pueden CRUD
 app.get('/inventario', async (req, res) => {
   try {
-    const result = await pool.query(`
+    const { busqueda, tipo } = req.query;
+
+    let query = `
       SELECT c.id, c.nombre, c.descripcion, c.cantidad, c.estado, c.imagen,
              cat.nombre AS tipo_nombre,
              ubi.nombre AS ubicacion_nombre
       FROM componentes c
       LEFT JOIN categorias cat ON c.tipo = cat.id
       LEFT JOIN ubicaciones ubi ON c.ubicacion = ubi.id
-      ORDER BY c.id;
-    `);
-    res.render('inventario', { componentes: result.rows, user: req.session.user });
+      WHERE 1=1
+    `;
+    const valores = [];
+    let index = 1;
+
+    if (busqueda) {
+      query += ` AND LOWER(c.nombre) LIKE LOWER($${index++})`;
+      valores.push(`%${busqueda}%`);
+    }
+
+    if (tipo) {
+      query += ` AND c.tipo = $${index++}`;
+      valores.push(tipo);
+    }
+
+    query += ` ORDER BY c.id`;
+
+    const result = await pool.query(query, valores);
+    const categorias = await pool.query('SELECT * FROM categorias');
+
+    res.render('inventario', {
+      componentes: result.rows,
+      categorias: categorias.rows,
+      user: req.session.user,
+      busqueda: busqueda || '',
+      tipo: tipo || ''
+    });
   } catch (err) {
     console.error(err);
     res.status(500).send('Error al cargar inventario');
   }
 });
+
+
 
 // Registrar nuevo componente (solo docentes)
 app.get('/registro', checkRole('docente'), async (req, res) => {
@@ -215,16 +244,62 @@ app.get('/eliminar/:id', checkRole('docente'), async (req, res) => {
 });
 
 // Categorías y ubicaciones (solo docentes pueden modificar)
+
+
+// Ruta para mostrar categorías, ubicaciones y lista de componentes filtrados
 app.get('/categorias_ubicaciones', async (req, res) => {
   try {
-    const categorias = await pool.query('SELECT * FROM categorias ORDER BY nombre');
-    const ubicaciones = await pool.query('SELECT * FROM ubicaciones ORDER BY nombre');
-    res.render('categorias_ubicaciones', { categorias: categorias.rows, ubicaciones: ubicaciones.rows, user: req.session.user });
-  } catch (err) {
-    console.error(err);
-    res.status(500).send('Error al cargar categorías y ubicaciones');
+    // Leer filtros enviados por query params
+    const categoria = req.query.categoria || '';
+    const ubicacion = req.query.ubicacion || '';
+
+    // Traer categorías y ubicaciones para los selects
+    const categoriasRes = await pool.query('SELECT * FROM categorias ORDER BY nombre');
+    const ubicacionesRes = await pool.query('SELECT * FROM ubicaciones ORDER BY nombre');
+
+    // Construir consulta para traer componentes filtrados
+    let query = `
+      SELECT c.id, c.nombre, c.descripcion, c.cantidad,
+             cat.nombre AS categoria_nombre,
+             ubi.nombre AS ubicacion_nombre
+      FROM componentes c
+      LEFT JOIN categorias cat ON c.tipo = cat.id
+      LEFT JOIN ubicaciones ubi ON c.ubicacion = ubi.id
+      WHERE 1=1
+    `;
+
+    const valores = [];
+    let idx = 1;
+
+    if (categoria) {
+      query += ` AND c.tipo = $${idx++}`;
+      valores.push(categoria);
+    }
+    if (ubicacion) {
+      query += ` AND c.ubicacion = $${idx++}`;
+      valores.push(ubicacion);
+    }
+
+    query += ' ORDER BY c.nombre';
+
+    const componentesRes = await pool.query(query, valores);
+
+    res.render('categorias_ubicaciones', {
+      categorias: categoriasRes.rows,
+      ubicaciones: ubicacionesRes.rows,
+      componentes: componentesRes.rows,
+      categoria,
+      ubicacion,
+      user: req.session.user
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).send('Error al cargar categorías, ubicaciones y componentes');
   }
 });
+
+//
+
 app.post('/categorias_ubicaciones/categorias', checkRole('docente'), async (req, res) => {
   try {
     const { nombre } = req.body;
@@ -266,6 +341,9 @@ app.post('/categorias_ubicaciones/ubicaciones/eliminar/:id', checkRole('docente'
   }
 });
 
+//
+
+
 // Historial (docente puede agregar, estudiante solo ver)
 app.get('/historial', async (req, res) => {
   try {
@@ -288,6 +366,37 @@ app.get('/historial', async (req, res) => {
     res.status(500).send('Error al cargar historial');
   }
 });
+
+// Búsqueda por persona
+app.get('/historial/buscar', async (req, res) => {
+  try {
+    const { persona } = req.query;
+
+    const movimientosRes = await pool.query(`
+      SELECT h.*, c.nombre AS componente_nombre 
+      FROM historial h 
+      JOIN componentes c ON h.componente_id = c.id
+      WHERE LOWER(h.persona) LIKE LOWER($1)
+      ORDER BY h.fecha DESC
+    `, [`%${persona}%`]);
+
+    const componentesRes = await pool.query('SELECT id, nombre FROM componentes ORDER BY nombre');
+
+    res.render('historial', {
+      movimientos: movimientosRes.rows,
+      componentes: componentesRes.rows,
+      user: req.session.user
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).send('Error al buscar en historial');
+  }
+});
+
+
+
+
+
 app.post('/historial', checkRole('docente'), async (req, res) => {
   try {
     let { componente_id, movimiento, cantidad, persona, observaciones } = req.body;
